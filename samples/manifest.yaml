@@ -36,3 +36,53 @@ clips:
     attribution: '"LibreOffice interview: Michael Meeks" by LibreOffice - The Document Foundation, CC BY 3.0, via Wikimedia Commons'
     style: developer interview (different speaker, accent and setting)
     max_seconds: 120
+  # --- creator-style footage (added 2026-11-28) ---
+  - id: cooking_pasta
+    url: https://upload.wikimedia.org/wikipedia/commons/d/d7/Cooking_with_Laura_Homemade_Pasta.webm
+    source: https://commons.wikimedia.org/wiki/File:Cooking_with_Laura_Homemade_Pasta.webm
+    license: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)
+    attribution: '"Cooking with Laura: Homemade Pasta" by Northampton Community Television, CC BY 3.0, via Wikimedia Commons'
+    style: cooking tutorial, host to camera with hands-on b-roll
+    max_seconds: 120
+  - id: devvlog_sea_salt
+    url: https://upload.wikimedia.org/wikipedia/commons/9/97/Sea_Salt_-_Kill_the_Flamer_-_Dev_Vlog_no._1.webm
+    source: https://commons.wikimedia.org/wiki/File:Sea_Salt_-_Kill_the_Flamer_-_Dev_Vlog_no._1.webm
+    license: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)
+    attribution: '"Sea Salt - Kill the Flamer - Dev Vlog no. 1" by YCJY games, CC BY 3.0, via Wikimedia Commons'
+    style: indie dev vlog, narration over gameplay
+    max_seconds: 120
+  - id: cbp_vlog
+    url: https://upload.wikimedia.org/wikipedia/commons/2/2e/Video_Blog-_CBP_Super_Bowl_LII_Countdown_to_Kickoff_-_Day_1.webm
+    source: https://commons.wikimedia.org/wiki/File:Video_Blog-_CBP_Super_Bowl_LII_Countdown_to_Kickoff_-_Day_1.webm
+    license: Public domain (US government work, CBP)
+    attribution: U.S. Customs and Border Protection Office of Public Affairs / Mani Albrecht
+    style: short video blog, on-location interview with b-roll
+    max_seconds: 120
+  - id: nasa_vertical_astronaut
+    url: https://upload.wikimedia.org/wikipedia/commons/b/b8/Astrophysics_Missions_Vertical_Video_%28SVS14792_-_Astonaut_Nick_Hauge_NBL_Test_-_Social_Vertical%29.webm
+    source: https://commons.wikimedia.org/wiki/File:Astrophysics_Missions_Vertical_Video_(SVS14792_-_Astonaut_Nick_Hauge_NBL_Test_-_Social_Vertical).webm
+    license: Public domain (NASA)
+    attribution: NASA Scientific Visualization Studio
+    style: native 9:16 social clip (vertical-source edge case)
+    max_seconds: 120
+  - id: fbi_podcast
+    url: https://upload.wikimedia.org/wikipedia/commons/7/70/Inside_the_FBI_Podcast_%E2%80%93_Top_Ten_Fugitive_Yulan_Adonay_Archaga_Carias.webm
+    source: https://commons.wikimedia.org/wiki/File:Inside_the_FBI_Podcast_%E2%80%93_Top_Ten_Fugitive_Yulan_Adonay_Archaga_Carias.webm
+    license: Public domain (US government work, FBI)
+    attribution: Federal Bureau of Investigation, "Inside the FBI" podcast
+    style: video podcast, mostly audio-led with few visual changes
+    max_seconds: 120
+  - id: standup_interview
+    url: https://upload.wikimedia.org/wikipedia/commons/b/bb/Stand_up_interview_-_46_Gary_Michaels.webm
+    source: https://commons.wikimedia.org/wiki/File:Stand_up_interview_-_46_Gary_Michaels.webm
+    license: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)
+    attribution: '"Stand up interview - 46 Gary Michaels" by Matej Pusnik, CC BY 3.0, via Wikimedia Commons'
+    style: long-form two-person conversation (source is 72 min)
+    max_seconds: 120
+  - id: udio_tutorial
+    url: https://upload.wikimedia.org/wikipedia/commons/a/af/Udio_Tutorial_-_How_To_Make_A_Full_Song_-_Detailed_Guide.webm
+    source: https://commons.wikimedia.org/wiki/File:Udio_Tutorial_-_How_To_Make_A_Full_Song_-_Detailed_Guide.webm
+    license: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)
+    attribution: '"Udio Tutorial - How To Make A Full Song - Detailed Guide" by Kingy AI, CC BY 3.0, via Wikimedia Commons'
+    style: screen-recording tutorial with voice-over
+    max_seconds: 120
