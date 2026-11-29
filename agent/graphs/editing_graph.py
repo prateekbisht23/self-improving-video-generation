@@ -29,7 +29,7 @@ from agent.prediction.features import ACTIONS, featurize
 from agent.prediction.predictors import RulePredictor
 from agent.prompts.editing import PLANNER_HUMAN, REPAIR_HUMAN
 from agent.runtime import EditDeps
-from agent.schemas.plan import EditPlan
+from agent.schemas.plan import EditPlan, EditPlanAudio
 from config.models import get_chat_model, model_id
 from editing.black import black_free
 from editing.context import EditContext
@@ -45,7 +45,7 @@ MAX_REPAIRS = DEFAULT_CONFIG.policy.max_repairs
 _RULES = RulePredictor()
 STAGE_OF = {"select_clip": "assemble", "trim_clip": "assemble", "remove_clip": "assemble",
             "reorder_clips": "assemble", "add_transition": "transitions", "apply_style": "style",
-            "set_framing": "style", "adjust_audio": "audio", "generate_captions": "captions",
+            "set_framing": "style", "adjust_audio": "audio", "set_audio": "audio", "generate_captions": "captions",
             "add_caption": "captions", "add_title": "titles", "search_scenes": "search"}
 
 
@@ -112,7 +112,7 @@ def timeline_digest(tl: Timeline) -> str:
     rows = [f"  [{i}] {c.scene_id or c.asset_id} {c.src_in:.2f}-{c.src_out:.2f} ({c.duration:.2f}s) "
             f"transition_in={c.transition_in} | {c.purpose or ''}" for i, c in enumerate(tl.video)]
     rows.append(f"  total {tl.duration:.2f}s, {len(tl.captions)} captions, {len(tl.titles)} titles, "
-                f"color={tl.style.color}")
+                f"color={tl.style.color}" + (f", audio={tl.audio.mode}" if tl.audio.mode != "cut" else ""))
     return "\n".join(rows)
 
 
@@ -152,7 +152,8 @@ def load_style(state: EditState, config: RunnableConfig) -> EditState:
 
 
 def plan(state: EditState, config: RunnableConfig) -> EditState:
-    model = get_chat_model("planner").with_structured_output(EditPlan)
+    schema = EditPlanAudio if _cfg(config).policy.audio_control else EditPlan
+    model = get_chat_model("planner").with_structured_output(schema)
     p: EditPlan = model.invoke([
         SystemMessage(_cfg(config).planner_system()),
         HumanMessage(PLANNER_HUMAN.format(
@@ -166,8 +167,9 @@ def plan(state: EditState, config: RunnableConfig) -> EditState:
 
 def compile_plan(state: EditState, config: RunnableConfig) -> EditState:
     """Deterministic: EditPlan -> ordered list of typed operations."""
-    p = EditPlan.model_validate(state["plan"])
     deps = _deps(config)
+    audio_control = deps.config.policy.audio_control
+    p = (EditPlanAudio if audio_control else EditPlan).model_validate(state["plan"])
     style = deps.style
     q: list[Action] = [{"name": "select_clip", "source": "plan",
                         "args": {"scene_id": c.scene_id, "src_in": c.src_in, "src_out": c.src_out,
@@ -175,6 +177,8 @@ def compile_plan(state: EditState, config: RunnableConfig) -> EditState:
     if p.transition != "cut":
         q += [{"name": "add_transition", "source": "plan",
                "args": {"index": i, "type": p.transition, "duration": 0.35}} for i in range(1, len(p.clips))]
+    if audio_control and (args := _audio_args(p, deps, state)):  # before captions, which follow the bed
+        q.append({"name": "set_audio", "source": "plan", "args": args})
     q.append({"name": "apply_style", "source": "plan", "args": {
         "color": p.color, "caption_position": p.caption_position,
         "caption_uppercase": p.caption_uppercase or bool(style and style["guidance"]["caption_uppercase"])}})
@@ -186,6 +190,50 @@ def compile_plan(state: EditState, config: RunnableConfig) -> EditState:
 
 
 CAPTION_WORDS = ("caption", "subtitle", "on mute", "sound off")
+CONTINUOUS_WORDS = ("continuous", "uninterrupted", "unbroken", "keep the music", "music running", "music playing",
+                    "one track", "single track")
+SMOOTH_WORDS = ("smooth audio", "audio smooth", "smooth sound", "no jumps", "choppy", "abrupt", "audio cut",
+                "audio getting cut", "sound cut")
+MONTAGE_MEDIAN_SHOT = 2.0  # seconds: shorter median planned clips = a fast-cut montage...
+MONTAGE_MAX_SPEECH = 0.3   # ...when at most this share of its time has speech
+
+
+def _audio_args(p: EditPlanAudio, deps: EditDeps, state: EditState) -> dict | None:
+    """Policy audio_control: the audio mode for the edit, or None for plain cuts.
+
+    1. The creator decides: instructions or remembered preferences asking for continuous audio.
+    2. A fast-cut montage with little speech gets one continuous track. Real runs showed why this outranks
+       the planner: told nothing about audio, it kept 'cut' for a 1-second-shot anime hype edit (music jumps
+       at every cut), and on the next run chose 'smooth', which only fades each jump: still choppy.
+    3. Else a creator asking for smooth audio / no jumps gets fades; else the planner's own choice."""
+    asked = (state["instructions"] + " " + state.get("memory_text", "")).lower()
+    mode = ("continuous" if any(w in asked for w in CONTINUOUS_WORDS) or _is_montage(p, deps) else
+            "smooth" if any(w in asked for w in SMOOTH_WORDS) and p.audio == "cut" else
+            p.audio)
+    if mode == "cut":
+        return None
+    args: dict = {"mode": mode}
+    if mode == "continuous":
+        scene = p.audio_scene_id if p.audio == "continuous" else None
+        start = p.audio_from if p.audio == "continuous" else None
+        if scene is None and p.clips:  # default: the sound under the opening shot runs on
+            scene, start = p.clips[0].scene_id, p.clips[0].src_in
+        args |= {k: v for k, v in (("scene_id", scene), ("src_in", start)) if v is not None}
+    return args
+
+
+def _is_montage(p: EditPlanAudio, deps: EditDeps) -> bool:
+    durs = sorted(max(c.src_out - c.src_in, 0.0) for c in p.clips)
+    if len(durs) < 4 or durs[len(durs) // 2] >= MONTAGE_MEDIAN_SHOT:
+        return False
+    speech = 0.0
+    for c in p.clips:
+        try:
+            words = deps.ctx.words.get(deps.ctx.scene(c.scene_id).asset_id, [])
+        except KeyError:
+            continue
+        speech += sum(max(0.0, min(w.end, c.src_out) - max(w.start, c.src_in)) for w in words)
+    return speech <= MONTAGE_MAX_SPEECH * sum(durs)
 
 
 def _skip_captions(deps: EditDeps, state: EditState) -> bool:
@@ -319,9 +367,14 @@ def execute(state: EditState, config: RunnableConfig) -> EditState:
     return out
 
 
-def _tools() -> list[StructuredTool]:
+AUDIO_TOOLS = {"set_audio"}  # offered only with policy audio_control, so other configs see the v0.3 tool set
+
+
+def _tools(cfg: AgentConfig | None = None) -> list[StructuredTool]:
+    hide = set() if cfg is not None and cfg.policy.audio_control else AUDIO_TOOLS
     return [StructuredTool.from_function(func=lambda **_: None, name=name, description=(schema.__doc__ or name).strip(),
-                                         args_schema=schema) for name, (schema, _) in OPERATIONS.items()]
+                                         args_schema=schema) for name, (schema, _) in OPERATIONS.items()
+            if name not in hide]
 
 
 def repair(state: EditState, config: RunnableConfig) -> EditState:
@@ -330,7 +383,7 @@ def repair(state: EditState, config: RunnableConfig) -> EditState:
     deps = _deps(config)
     tl = _tl(state)
     problem = state.get("last_error") or "; ".join(state.get("problems", []))
-    model = get_chat_model("planner").bind_tools(_tools())
+    model = get_chat_model("planner").bind_tools(_tools(_cfg(config)))
     messages = [SystemMessage(_cfg(config).repair_system()), HumanMessage(REPAIR_HUMAN.format(
         problem=problem, instructions=state["instructions"], min_duration=state["min_duration"],
         max_duration=state["max_duration"], duration=tl.duration, timeline=timeline_digest(tl),

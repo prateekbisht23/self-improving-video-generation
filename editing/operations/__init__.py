@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field, ValidationError
 from editing.captions import build_captions
 from editing.context import EditContext
 from editing.timeline.schema import (
+    AudioMode,
+    AudioSpec,
     Caption,
     ColorPreset,
     Position,
@@ -89,6 +91,18 @@ class AdjustAudio(BaseModel):
     """Set the volume of one clip (index) or all clips (index omitted). 1.0 = unchanged."""
     volume: float = Field(ge=0, le=4)
     index: int | None = Field(default=None, ge=0)
+
+
+class SetAudio(BaseModel):
+    """Choose how the audio joins at cuts. 'cut': each clip keeps its own audio (hard jumps at cuts);
+    'smooth': the same with a short fade at every cut; 'continuous': ONE unbroken stretch of source
+    audio (e.g. the music) plays under the whole edit while the picture cuts freely. Continuous suits
+    music-driven montages; never use it when people are seen talking (their lips would not match)."""
+    mode: AudioMode
+    scene_id: str | None = Field(default=None, description="continuous: start the audio at this scene's start")
+    src_in: float | None = Field(default=None, ge=0, description="continuous: source second the audio starts at; "
+                                                                 "default the scene start, else the first clip's start")
+    fade: float | None = Field(default=None, ge=0.01, le=0.3, description="smooth: fade length at each cut (s)")
 
 
 class SetFraming(BaseModel):
@@ -220,6 +234,28 @@ def op_adjust_audio(tl, a: AdjustAudio, ctx):
     return new, None
 
 
+def op_set_audio(tl, a: SetAudio, ctx: EditContext):
+    new = _copy(tl)
+    if a.mode != "continuous":
+        new.audio = AudioSpec(mode=a.mode, fade=a.fade or AudioSpec().fade)
+        return _after_clip_change(new, ctx), {"mode": a.mode}
+    if a.scene_id is not None:
+        sc = ctx.scene(a.scene_id)
+        asset_id, start = sc.asset_id, sc.start if a.src_in is None else a.src_in
+    elif new.video:
+        asset_id, start = new.video[0].asset_id, new.video[0].src_in if a.src_in is None else a.src_in
+    else:
+        raise OperationError("continuous audio needs clips first, or a scene_id to take the audio from")
+    asset = new.asset(asset_id)
+    if not asset.has_audio:
+        raise OperationError("that source has no audio track; pick a scene from a source with sound")
+    if start >= asset.duration:
+        raise OperationError(f"src_in {start}s is past the end of the source ({asset.duration}s)")
+    new.audio = AudioSpec(mode="continuous", bed_asset_id=asset_id, bed_src_in=round(start, 3))
+    bed = new.bed_range()
+    return _after_clip_change(new, ctx), {"mode": "continuous", "bed": list(bed) if bed else None}
+
+
 def op_set_framing(tl, a: SetFraming, ctx):
     new = _copy(tl)
     _clip(new, a.index).crop_x = a.crop_x
@@ -276,6 +312,7 @@ OPERATIONS: dict[str, tuple[type[BaseModel], Callable]] = {
     "reorder_clips": (ReorderClips, op_reorder_clips),
     "add_transition": (AddTransition, op_add_transition),
     "adjust_audio": (AdjustAudio, op_adjust_audio),
+    "set_audio": (SetAudio, op_set_audio),
     "set_framing": (SetFraming, op_set_framing),
     "add_caption": (AddCaption, op_add_caption),
     "generate_captions": (GenerateCaptions, op_generate_captions),

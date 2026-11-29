@@ -90,6 +90,7 @@ export type Timeline = {
   titles: { start: number; end: number; text: string }[];
   style: { color: string; captions: { position: string } };
   captions_source: string;
+  audio?: { mode: "cut" | "smooth" | "continuous"; bed_asset_id: string | null; bed_src_in: number | null };
 };
 
 export type Evidence = { start: number | null; end: number | null; detail: string };

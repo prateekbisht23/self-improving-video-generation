@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from editing.timeline.schema import ColorPreset, Position
+from editing.timeline.schema import AudioMode, ColorPreset, Position
 
 
 class PlannedClip(BaseModel):
@@ -25,3 +25,12 @@ class EditPlan(BaseModel):
     title: str | None = Field(default=None, description="short on-screen title for the opening, or null")
     color: ColorPreset = Field(description="overall colour look")
     estimated_duration: float = Field(description="sum of clip durations in seconds")
+
+
+class EditPlanAudio(EditPlan):
+    """EditPlan for configs with policy audio_control: the planner also decides how audio joins."""
+    audio: AudioMode = Field(default="cut", description="how audio joins at cuts: cut | smooth | continuous")
+    audio_scene_id: str | None = Field(default=None, description="continuous: scene where the unbroken audio "
+                                                                 "starts, e.g. 'S12'")
+    audio_from: float | None = Field(default=None, description="continuous: source second the audio starts at "
+                                                               "(inside audio_scene_id); default its start")

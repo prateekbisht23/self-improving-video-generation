@@ -46,6 +46,7 @@ export function TimelineView({ timeline, time, markers = [], onSeek }: {
       <div className="mb-1 flex justify-between text-xs text-muted">
         <span>
           {timeline.video.length} clips · {clock(total)} (target {lo}–{hi}s) · {timeline.captions.length} captions · look: {timeline.style.color}
+          {timeline.audio && timeline.audio.mode !== "cut" && ` · audio: ${timeline.audio.mode}`}
         </span>
         <span className="font-mono">{clock(time)}</span>
       </div>

@@ -16,9 +16,11 @@ class PreferenceCandidate(BaseModel):
     attribute: str = Field(description="snake_case key for WHAT the preference is about, from this list when it "
                                        "fits: caption_presence, caption_position, caption_case, caption_size, "
                                        "color_look, max_duration, min_duration, transition_style, title_cards, "
-                                       "opening_style, ending_style, shot_length, music, framing_mode")
+                                       "opening_style, ending_style, shot_length, music, framing_mode, audio_mode "
+                                       "(how sound joins at cuts)")
     value: str = Field(description="short normalised value, e.g. 'top', 'all_caps', 'warm', '20s', 'hard_cuts', "
-                                   "'none', 'question'")
+                                   "'none', 'question'; for audio_mode one of 'cut', 'smooth' (fade at cuts), "
+                                   "'continuous' (one unbroken track/music under the edit)")
     statement: str = Field(description="the preference as one short imperative sentence")
     scope: Literal["session", "permanent"] = Field(
         description="'permanent' only if the creator states a general habit (always/never/I prefer/my videos/"

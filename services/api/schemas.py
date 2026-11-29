@@ -93,6 +93,9 @@ class EditCreate(BaseModel):
     reference_asset_id: uuid.UUID | None = None
     min_duration: float = Field(default=15, ge=3, le=180)
     max_duration: float = Field(default=30, ge=3, le=180)
+    agent_version: str | None = Field(default=None, max_length=120,
+                                      description="run a registered agent version (e.g. a candidate) instead of "
+                                                  "the active one; does not promote it")
 
 
 class RenderOut(ORM):

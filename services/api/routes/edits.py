@@ -65,9 +65,17 @@ def create_edit(project_id: uuid.UUID, body: EditCreate, db: Session = Depends(g
         ref = db.get(MediaAsset, body.reference_asset_id)
         if ref is None or ref.project_id != project.id or ref.status != AssetStatus.ready:
             raise HTTPException(422, "reference asset must be a ready asset in this project")
+    if body.agent_version:
+        from improvement import registry
+
+        try:
+            registry.get(db, body.agent_version)
+        except (KeyError, ValueError) as err:
+            raise HTTPException(422, str(err).strip("'\"")) from err
     e = EditingSession(project_id=project.id, instructions=body.instructions,
                        source_asset_ids=[str(a.id) for a in sources], reference_asset_id=body.reference_asset_id,
-                       constraints={"min_duration": body.min_duration, "max_duration": body.max_duration})
+                       constraints={"min_duration": body.min_duration, "max_duration": body.max_duration},
+                       agent_version=body.agent_version)
     db.add(e)
     db.commit()
     enqueue_edit(e.id)

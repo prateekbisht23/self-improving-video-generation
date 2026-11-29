@@ -5,7 +5,7 @@ from editing.operations import OPERATIONS, READ_ONLY
 ACTIONS = [a for a in OPERATIONS if a not in READ_ONLY]  # the action space
 STAGE_OF = {"select_clip": "assemble", "trim_clip": "assemble", "remove_clip": "assemble",
             "reorder_clips": "assemble", "add_transition": "transitions", "apply_style": "style",
-            "set_framing": "style", "adjust_audio": "audio", "generate_captions": "captions",
+            "set_framing": "style", "adjust_audio": "audio", "set_audio": "audio", "generate_captions": "captions",
             "add_caption": "captions", "add_title": "titles"}
 
 

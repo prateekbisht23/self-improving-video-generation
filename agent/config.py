@@ -15,7 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from agent.prompts.editing import PLANNER_HUMAN, PLANNER_SYSTEM, REPAIR_HUMAN, REPAIR_SYSTEM
+from agent.prompts.editing import AUDIO_RULES, PLANNER_HUMAN, PLANNER_SYSTEM, REPAIR_HUMAN, REPAIR_SYSTEM
 
 AGENT_NAME = "editing-agent"
 
@@ -49,6 +49,10 @@ class AgentPolicy(BaseModel):
                                    "('when_captions_skipped': only in edits where captions_follow_reference "
                                    "dropped the captions that used to cover such dips)",
         json_schema_extra={"scope_by_value": {"when_captions_skipped": "reference"}})
+    audio_control: bool = Field(
+        default=False, description="the planner chooses how audio joins at cuts ('cut', 'smooth' fades, or one "
+                                   "'continuous' stretch of source audio under the edit) and repair may call "
+                                   "set_audio; off = every clip keeps its own audio, hard-joined (v0.3)")
 
 
 class AgentConfig(BaseModel):
@@ -60,8 +64,9 @@ class AgentConfig(BaseModel):
     policy: AgentPolicy = Field(default_factory=AgentPolicy)
 
     def planner_system(self) -> str:
-        return PLANNER_SYSTEM + (f"\n\nAdditional rules:\n{self.planner_addendum.strip()}"
-                                 if self.planner_addendum.strip() else "")
+        base = PLANNER_SYSTEM + (AUDIO_RULES if self.policy.audio_control else "")
+        return base + (f"\n\nAdditional rules:\n{self.planner_addendum.strip()}"
+                       if self.planner_addendum.strip() else "")
 
     def repair_system(self) -> str:
         return REPAIR_SYSTEM + (f"\n\nAdditional rules:\n{self.repair_addendum.strip()}"
@@ -72,6 +77,8 @@ class AgentConfig(BaseModel):
 
     def config_hash(self) -> str:
         text = PLANNER_SYSTEM + PLANNER_HUMAN + REPAIR_SYSTEM + REPAIR_HUMAN
+        if self.policy.audio_control:  # its prompt text is part of the version, like the base prompts
+            text += AUDIO_RULES
         if self.planner_addendum.strip() or self.repair_addendum.strip() or self.policy_delta():
             text += json.dumps({"planner": self.planner_addendum.strip(), "repair": self.repair_addendum.strip(),
                                 "policy": self.policy_delta()}, sort_keys=True)

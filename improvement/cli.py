@@ -8,6 +8,9 @@
                                                               # re-score stored renders after a check fix
     uv run python -m improvement.cli submit --by <name> --set knob=value ... --target <check> --hypothesis "..."
                                                               # a human-written candidate, same experiment path
+    uv run python -m improvement.cli register --set knob=value ... --rationale "..."
+                                                              # register a candidate (active config + knobs) so it
+                                                              # can be TRIED in the app; no experiment, no promotion
     uv run python -m improvement.cli approve <thread> --by <name> [--note ...]
     uv run python -m improvement.cli decline <thread> --by <name> [--note ...]
     uv run python -m improvement.cli status                   # versions, experiments, promotions
@@ -55,6 +58,33 @@ def status() -> None:
             print(f"  {p.created_at:%Y-%m-%d %H:%M} {p.from_version} -> {p.to_version} by {p.approved_by}")
 
 
+def _knobs(pairs: list[str]) -> dict:
+    out = {}
+    for kv in pairs:
+        k, v = kv.split("=", 1)
+        out[k] = {"true": True, "false": False}.get(v.lower(), v)
+    return out
+
+
+def register(pairs: list[str], rationale: str) -> dict:
+    """Active config + the given knobs -> a registered `candidate` version (idempotent). It can be run in
+    the app or via the API (edits take an optional agent_version); promotion still needs an experiment."""
+    from agent.config import AgentPolicy
+    from db.session import session_scope
+    from improvement import registry
+
+    with session_scope() as s:
+        base = registry.active(s)
+        policy = AgentPolicy.model_validate({**base.policy.model_dump(), **_knobs(pairs)})
+        cfg = base.model_copy(update={"policy": policy})
+        if cfg.version == base.version:
+            raise SystemExit("no change: those knob values are already the active configuration")
+        row = registry.register(s, cfg, parent=base.version, origin="human", rationale=rationale)
+        return {"version": row.version, "status": row.status, "parent": base.version,
+                "policy_changes": {k: v for k, v in cfg.policy_delta().items()
+                                   if base.policy_delta().get(k) != v}}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -78,6 +108,9 @@ def main() -> None:
     sb.add_argument("--hypothesis", required=True)
     sb.add_argument("--expected", default="")
     sb.add_argument("--risks", default="")
+    rg = sub.add_parser("register")
+    rg.add_argument("--set", action="append", required=True, help="knob=value")
+    rg.add_argument("--rationale", required=True)
     for name in ("approve", "decline"):
         d = sub.add_parser(name)
         d.add_argument("thread")
@@ -102,13 +135,12 @@ def main() -> None:
     elif a.cmd == "submit":
         from improvement.candidates.generate import CandidateProposal, PolicyChanges
 
-        knobs = {}
-        for kv in a.set:
-            k, v = kv.split("=", 1)
-            knobs[k] = {"true": True, "false": False}.get(v.lower(), v)
+        knobs = _knobs(a.set)
         p = CandidateProposal(hypothesis=a.hypothesis, target_checks=a.target, policy_changes=PolicyChanges(**knobs),
                               expected_effect=a.expected, risks=a.risks)
         print(json.dumps(ig.submit(p, a.by), indent=2, default=str))
+    elif a.cmd == "register":
+        print(json.dumps(register(a.set, a.rationale), indent=2))
     elif a.cmd == "rescore":
         print(json.dumps(ig.rescore(a.experiment, a.reason, a.check), indent=2, default=str))
     elif a.cmd == "resume":

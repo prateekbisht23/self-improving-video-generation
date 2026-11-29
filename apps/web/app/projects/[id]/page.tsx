@@ -166,6 +166,8 @@ function AssetRow({ asset: a, onRetry }: { asset: Asset; onRetry: () => void }) 
   );
 }
 
+type AgentVersionRow = { version: string; status: string; rationale: string | null };
+
 function NewEdit({ project }: { project: ProjectDetail }) {
   const router = useRouter();
   const ready = project.assets.filter((a) => a.status === "ready");
@@ -176,6 +178,8 @@ function NewEdit({ project }: { project: ProjectDetail }) {
   const [reference, setReference] = useState("");
   const [minD, setMinD] = useState(15);
   const [maxD, setMaxD] = useState(30);
+  const [agentVersion, setAgentVersion] = useState("");
+  const { data: versions } = useApi<AgentVersionRow[]>("/improvement/versions");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = useMemo(() => picked ?? sources.map((a) => a.id), [picked, sources]);
@@ -191,6 +195,7 @@ function NewEdit({ project }: { project: ProjectDetail }) {
         reference_asset_id: reference || null,
         min_duration: minD,
         max_duration: maxD,
+        agent_version: agentVersion || null,
       });
       router.push(`/edits/${ed.id}`);
     } catch (err) {
@@ -250,6 +255,21 @@ function NewEdit({ project }: { project: ProjectDetail }) {
               <input className={inputCls} type="number" min={3} max={180} value={maxD} onChange={(e) => setMaxD(+e.target.value)} />
             </Field>
           </div>
+          {versions && versions.some((v) => v.status === "candidate") && (
+            <Field label="Agent version" hint="Try a candidate before it is promoted. The active version is the default.">
+              <select className={inputCls} value={agentVersion} onChange={(e) => setAgentVersion(e.target.value)}>
+                <option value="">active ({versions.find((v) => v.status === "active")?.version ?? "?"})</option>
+                {versions
+                  .filter((v) => v.status === "candidate")
+                  .map((v) => (
+                    <option key={v.version} value={v.version}>
+                      {v.version} · candidate
+                      {v.rationale ? ` · ${v.rationale.slice(0, 60)}` : ""}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          )}
           <ErrorBox error={error} />
           <Button type="submit" disabled={busy || instructions.trim().length < 5 || !chosen.length || minD > maxD}>
             {busy ? "Starting…" : "Generate edit"}

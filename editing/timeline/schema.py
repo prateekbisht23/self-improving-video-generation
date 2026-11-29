@@ -20,6 +20,12 @@ SCHEMA_VERSION = "1.0"
 Transition = Literal["cut", "fade", "dissolve", "wipeleft", "slideup", "fadeblack"]
 ColorPreset = Literal["none", "warm", "cool", "vivid", "muted", "bw"]
 Position = Literal["top", "center", "bottom"]
+# How the audio joins at hard cuts:
+#   cut        each clip keeps its own audio and the slices are butted together (v1.0 behaviour)
+#   smooth     the same slices, with a short fade out/in at every hard cut (no clicks or hard jumps)
+#   continuous one unbroken stretch of source audio (the "bed") under the whole edit; the picture
+#              cuts on top of it. For music-driven montages, not for talking heads (no lip sync).
+AudioMode = Literal["cut", "smooth", "continuous"]
 
 
 class OutputSpec(BaseModel):
@@ -96,6 +102,19 @@ class CaptionStyle(BaseModel):
     max_words: int = Field(default=4, ge=1, le=12)
 
 
+class AudioSpec(BaseModel):
+    mode: AudioMode = "cut"
+    fade: float = Field(default=0.06, ge=0.01, le=0.3, description="smooth: fade length at each hard cut (s)")
+    bed_asset_id: str | None = Field(default=None, description="continuous: asset the unbroken audio comes from")
+    bed_src_in: float | None = Field(default=None, ge=0, description="continuous: source time the audio starts at")
+
+    @model_validator(mode="after")
+    def _bed(self):
+        if self.mode == "continuous" and (self.bed_asset_id is None or self.bed_src_in is None):
+            raise ValueError("continuous audio needs bed_asset_id and bed_src_in")
+        return self
+
+
 class Style(BaseModel):
     color: ColorPreset = "none"
     captions: CaptionStyle = CaptionStyle()
@@ -111,6 +130,7 @@ class Timeline(BaseModel):
     style: Style = Style()
     # "transcript": captions are derived from word timestamps and regenerated whenever clips change
     captions_source: Literal["none", "transcript", "manual"] = "none"
+    audio: AudioSpec = AudioSpec()
 
     # ------------------------------------------------------------ derived
     def clip_starts(self) -> list[float]:
@@ -132,9 +152,22 @@ class Timeline(BaseModel):
     def asset(self, asset_id: str) -> AssetRef:
         return next(a for a in self.assets if a.id == asset_id)
 
+    def bed_range(self) -> tuple[float, float] | None:
+        """Continuous audio: the source range (in, out) under the whole edit. The start moves back when
+        the edit got longer than the audio left after bed_src_in, so the bed always fits its asset."""
+        if self.audio.mode != "continuous" or not self.video:
+            return None
+        a = self.asset(self.audio.bed_asset_id)
+        start = max(0.0, min(self.audio.bed_src_in, a.duration - self.duration))
+        return round(start, 3), round(start + self.duration, 3)
+
     def content_hash(self) -> str:
-        """Stable identity of an edit: same hash -> same render inputs."""
-        canon = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        """Stable identity of an edit: same hash -> same render inputs. The audio spec only enters the
+        hash when it differs from the default, so timelines made before it existed keep their hash."""
+        d = self.model_dump(mode="json")
+        if self.audio == AudioSpec():
+            d.pop("audio")
+        canon = json.dumps(d, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canon.encode()).hexdigest()
 
     # ------------------------------------------------------------ validation
@@ -152,6 +185,14 @@ class Timeline(BaseModel):
                 c.transition_in, c.transition_duration = "cut", 0.0  # nothing to transition from
             if i > 0 and c.transition_duration >= min(c.duration, self.video[i - 1].duration) / 2:
                 errors.append(f"video[{i}]: transition {c.transition_duration}s too long for adjacent clips")
+        if self.audio.mode == "continuous":
+            bed = assets.get(self.audio.bed_asset_id)
+            if bed is None:
+                errors.append(f"audio: unknown bed asset '{self.audio.bed_asset_id}'")
+            elif not bed.has_audio:
+                errors.append("audio: the bed asset has no audio track")
+            elif self.audio.bed_src_in >= bed.duration:
+                errors.append(f"audio: bed_src_in {self.audio.bed_src_in}s is past the end of its asset")
         total = self.duration
         for kind, items in (("captions", self.captions), ("titles", self.titles)):
             for i, cap in enumerate(items):
@@ -172,4 +213,8 @@ class Timeline(BaseModel):
         if self.video and not (self.output.min_duration - 0.05 <= d <= self.output.max_duration + 0.05):
             p.append(f"duration {d:.2f}s outside target {self.output.min_duration:.0f}-"
                      f"{self.output.max_duration:.0f}s")
+        if self.audio.mode == "continuous" and self.video:
+            bed = self.asset(self.audio.bed_asset_id)
+            if bed.duration < d - 0.05:
+                p.append(f"continuous audio: the bed asset is {bed.duration:.1f}s, shorter than the {d:.1f}s edit")
         return p

@@ -57,6 +57,20 @@ AVAILABLE SCENES:
 {digest}"""
 
 
+# Only used with policy audio_control (agent/config.py), so it is NOT part of prompt_hash(): configs
+# without the knob keep their version strings; configs with it are hashed through the policy delta.
+AUDIO_RULES = """
+- Audio (field `audio`) decides how the sound joins at cuts:
+  - 'cut': every clip keeps its own sound. Right for talking heads, interviews and dialogue.
+  - 'smooth': the same, with a short fade at every cut, so music or ambience doesn't click or jump.
+  - 'continuous': ONE unbroken stretch of source audio plays under the whole edit while the picture \
+cuts freely. Use it for fast-cut montages, hype/trailer edits and music-driven footage, or when the \
+creator asks for uninterrupted music. Set audio_scene_id (and audio_from, seconds) to where the best \
+stretch of music or sound starts; it must run on for at least the length of the edit. Never use it \
+when people are seen speaking: their lips would not match.
+  - Creator preferences about audio (no jumps, smooth audio, continuous music) decide the mode."""
+
+
 def prompt_hash() -> str:
     text = PLANNER_SYSTEM + PLANNER_HUMAN + REPAIR_SYSTEM + REPAIR_HUMAN
     return hashlib.sha256(text.encode()).hexdigest()[:12]

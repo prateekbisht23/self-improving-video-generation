@@ -2,6 +2,7 @@
 
                         ┌─ technical ──────────┐
                         ├─ temporal ───────────┤
+                        ├─ audio ──────────────┤
 START → extract_features ├─ captions ───────────┼─→ aggregate → END
                         ├─ style ──────────────┤
                         ├─ judge_instructions ─┤
@@ -20,7 +21,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
 from config.models import model_id
-from evaluation.evaluators import captions, judges, style, technical, temporal
+from evaluation.evaluators import audio, captions, judges, style, technical, temporal
 from evaluation.features import RenderFeatures, extract_features
 from evaluation.inputs import EvalInput
 from evaluation.schemas import EVALUATOR_VERSION, CheckResult, EvaluationReport
@@ -91,6 +92,7 @@ def aggregate(state: EvalState, config: RunnableConfig) -> EvalState:
 BRANCHES = {
     "technical": _branch(technical.run),
     "temporal": _branch(temporal.run),
+    "audio": _branch(audio.run),
     "captions": _branch(captions.run),
     "style": _branch(style.run),
     "required_content": _branch(_instruction_checks),

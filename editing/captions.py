@@ -15,8 +15,18 @@ def _join(tokens: list[str]) -> str:
 
 
 def timeline_words(tl: Timeline, ctx: EditContext) -> list[WordT]:
-    """Every spoken word that survives the edit, in timeline time. Words carry their clip index."""
+    """Every spoken word that survives the edit, in timeline time. Words carry their clip index.
+    With continuous audio the words come from the bed (what is heard), not from the clips."""
     out: list[WordT] = []
+    if (bed := tl.bed_range()) is not None:
+        b_in, b_out = bed
+        for w in ctx.words.get(tl.audio.bed_asset_id, []):
+            mid = (w.start + w.end) / 2
+            if b_in <= mid < b_out:
+                t0, t1 = max(w.start, b_in) - b_in, min(w.end, b_out) - b_in
+                if t1 - t0 > 0.02:  # one unbroken track: cards follow speech, not picture cuts
+                    out.append(WordT(round(t0, 3), round(t1, 3), w.text, clip=0))
+        return out
     for ci, (clip, start) in enumerate(zip(tl.video, tl.clip_starts(), strict=True)):
         for w in ctx.words.get(clip.asset_id, []):
             mid = (w.start + w.end) / 2
