@@ -19,7 +19,7 @@ gates, an A/A noise control and a held-out split. Most of its proposals get reje
 ![Redis](https://img.shields.io/badge/Redis-RQ%20workers-DC382D?logo=redis&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
-![Raw 16:9 interview footage turned into a captioned 9:16 short by the agent](docs/images/hero.png)
+![Raw interview footage and one instruction become a captioned 9:16 short; the agent's version history shows what measurably improved](docs/images/hero.png)
 
 ---
 
@@ -49,12 +49,12 @@ Preview, a timeline with the agent's reason for every clip, evaluation issues ma
 ![Editor: preview, timeline, evaluation](docs/images/editor.png)
 
 ### Independent evaluation with evidence
-Each failed check states what it measured, how (deterministic, signal, or model), and when it happened in the video.
+Each failed check states what it measured, how (deterministic, signal, or model), and when it happened in the video. Here the judge doesn't let the edit off: it still opens with filler ("Sure, yeah…") and ends mid-sentence.
 
 ![Evaluation report with timestamped evidence](docs/images/evaluation.png)
 
 ### Creator memory
-Preferences learned from feedback, with confidence that grows with evidence and fades with time, plus a session/active/rejected lifecycle.
+Preferences learned from feedback, with confidence that grows with evidence and fades with time, plus a session/active/rejected lifecycle. The top one came from a single correction ("the captions cover the speaker's head"), and the next edit put them below the face.
 
 ![Creator memory](docs/images/memory.png)
 
